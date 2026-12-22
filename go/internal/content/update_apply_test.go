@@ -107,6 +107,18 @@ func TestUpdateAppliesWorkspace(t *testing.T) {
 	}
 }
 
+// movedVersion is the version a component keeps when it follows another
+// nQuake revision: the new revision's short form carrying the current
+// +x86qw.N suffix, whatever N the last content release left it at.
+func movedVersion(releases *Object, moved, revision string) string {
+	version := pyjson.Repr(pyjson.Get(releases, "components", moved, "version"))
+	suffix := ""
+	if len(version) > 12 {
+		suffix = version[12:]
+	}
+	return revision[:12] + suffix
+}
+
 // TestAddMovesOneComponentToAnotherNQuakeRevision moves only
 // x86qw-client-bootstrap to a new nQuake revision through 'add' on a clone:
 // its files go to the new revision directory and its package is rebuilt
@@ -128,6 +140,7 @@ func TestAddMovesOneComponentToAnotherNQuakeRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	previous := ReferenceRevisionOf(releases, moved)
+	expectedVersion := movedVersion(releases, moved, revision)
 	pinnedBefore := ReferenceRevisions(releases)
 	manifest, err := LoadManifest(project.Path(ManifestPath))
 	if err != nil {
@@ -230,11 +243,11 @@ func TestAddMovesOneComponentToAnotherNQuakeRevision(t *testing.T) {
 			t.Errorf("%s pins %s, expected %s", identifier, pinned, want)
 		}
 	}
-	if version := pyjson.Get(updatedReleases, "components", moved, "version"); version != "222222222222+x86qw.4" {
+	if version := pyjson.Get(updatedReleases, "components", moved, "version"); version != expectedVersion {
 		t.Errorf("bootstrap version: %v", version)
 	}
 	after, _ := LoadJSONObject(fresh.Path(CatalogPath))
-	movedFile := moved + "-222222222222+x86qw.4.zip"
+	movedFile := moved + "-" + expectedVersion + ".zip"
 	found := false
 	for _, pkg := range objects(after.Value("packages")) {
 		filename := pyjson.Repr(pkg.Value("filename"))
@@ -321,6 +334,7 @@ func TestUpdateFollowsNQuakeOneComponentAtATime(t *testing.T) {
 	}
 	releases, _ := project.Releases()
 	pinnedBefore := ReferenceRevisions(releases)
+	expectedVersion := movedVersion(releases, moved, movedRevision)
 
 	web := movedReference(currentUpstreams(t, clone, ""), appendComment)
 	web.nquake.files["sv-maps/qw/maps/new.bsp"] = NQuakeFile{3, sha256Hex([]byte("bsp")), gitBlob([]byte("bsp"))}
@@ -345,7 +359,7 @@ func TestUpdateFollowsNQuakeOneComponentAtATime(t *testing.T) {
 			t.Errorf("%s pins %s, expected %s", identifier, pinned, want)
 		}
 	}
-	if version := pyjson.Get(updated, "components", moved, "version"); version != "222222222222+x86qw.4" {
+	if version := pyjson.Get(updated, "components", moved, "version"); version != expectedVersion {
 		t.Errorf("bootstrap version: %v", version)
 	}
 	newFile, _ := web.nquake.body(changedFile)
@@ -366,7 +380,7 @@ func TestUpdateFollowsNQuakeOneComponentAtATime(t *testing.T) {
 		t.Fatalf("dist after update: %v", err)
 	}
 	after, _ := LoadJSONObject(fresh.Path(CatalogPath))
-	movedFile := moved + "-222222222222+x86qw.4.zip"
+	movedFile := moved + "-" + expectedVersion + ".zip"
 	found := false
 	for _, pkg := range objects(after.Value("packages")) {
 		filename := pyjson.Repr(pkg.Value("filename"))
